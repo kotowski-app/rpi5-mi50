@@ -1,0 +1,15 @@
+#!/bin/sh
+# Enable for the next boot only; never start here (the resize
+# unloads amdgpu, which would kill a running model server).
+set -e
+
+case "$1" in
+    configure)
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload
+            systemctl enable mi50-bar-resize.service >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
+
+exit 0

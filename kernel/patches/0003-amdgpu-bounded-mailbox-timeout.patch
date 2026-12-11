@@ -1,0 +1,129 @@
+From 536af9564fdf7f26af195009d2d18f4d0ce042e9 Mon Sep 17 00:00:00 2001
+From: pi <pi@rpi5>
+Date: Wed, 9 Dec 2026 18:22:11 +0700
+Subject: amdgpu: bounded SR-IOV mailbox timeout
+
+xgpu_ai/xgpu_nv mailbox_trans_msg can spin forever on a dead or wedged
+card whose MMIO keeps the SR-IOV VF ACK bit set (trn=2), hanging probe
+and the whole box. Cap the wait at ~5 s and return -ETIMEDOUT so probe
+fails cleanly; propagate the int return through trans_msg up to probe.
+
+Project-internal; not upstream.
+
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_virt.h |  7 +++++--
+ drivers/gpu/drm/amd/amdgpu/mxgpu_ai.c    | 25 ++++++++++++++++++++++--
+ drivers/gpu/drm/amd/amdgpu/mxgpu_nv.c    |  5 ++++-
+ 3 files changed, 32 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_virt.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_virt.h
+index d1172c8e5..e7df61af3 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_virt.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_virt.h
+@@ -90,8 +90,11 @@ struct amdgpu_virt_ops {
+ 	int (*reset_gpu)(struct amdgpu_device *adev);
+ 	void (*ready_to_reset)(struct amdgpu_device *adev);
+ 	int (*wait_reset)(struct amdgpu_device *adev);
+-	void (*trans_msg)(struct amdgpu_device *adev, enum idh_request req,
+-			  u32 data1, u32 data2, u32 data3);
++	/* step3d-patch: int return so a bounded mailbox timeout can
++	 * propagate up to probe and fail init cleanly.
++	 */
++	int (*trans_msg)(struct amdgpu_device *adev, enum idh_request req,
++			 u32 data1, u32 data2, u32 data3);
+ 	void (*ras_poison_handler)(struct amdgpu_device *adev,
+ 					enum amdgpu_ras_block block);
+ 	bool (*rcvd_ras_intr)(struct amdgpu_device *adev);
+diff --git a/drivers/gpu/drm/amd/amdgpu/mxgpu_ai.c b/drivers/gpu/drm/amd/amdgpu/mxgpu_ai.c
+index 9a40107a0..bc8480518 100644
+--- a/drivers/gpu/drm/amd/amdgpu/mxgpu_ai.c
++++ b/drivers/gpu/drm/amd/amdgpu/mxgpu_ai.c
+@@ -116,11 +116,13 @@ static int xgpu_ai_poll_msg(struct amdgpu_device *adev, enum idh_event event)
+ 	return -ETIME;
+ }
+ 
+-static void xgpu_ai_mailbox_trans_msg (struct amdgpu_device *adev,
++static int xgpu_ai_mailbox_trans_msg (struct amdgpu_device *adev,
+ 	      enum idh_request req, u32 data1, u32 data2, u32 data3) {
+ 	u32 reg;
+ 	int r;
+ 	uint8_t trn;
++	/* step3d-patch: deadline for the previously unbounded loop below (~5 s) */
++	unsigned long step3d_deadline;
+ 
+ 	/* IMPORTANT:
+ 	 * clear TRN_MSG_VALID valid to clear host's RCV_MSG_ACK
+@@ -128,15 +130,29 @@ static void xgpu_ai_mailbox_trans_msg (struct amdgpu_device *adev,
+ 	 * which lead to VF's TRN_MSG_ACK cleared, otherwise below xgpu_ai_poll_ack()
+ 	 * will return immediatly
+ 	 */
++	/* step3d-patch: bound the loop below to ~5 s (was unbounded while(trn));
++	 * per-iteration delay (msleep(1)) and semantics unchanged.
++	 */
++	step3d_deadline = jiffies + msecs_to_jiffies(5000);
+ 	do {
+ 		xgpu_ai_mailbox_set_valid(adev, false);
+ 		trn = xgpu_ai_peek_ack(adev);
+ 		if (trn) {
+ 			dev_err_ratelimited(adev->dev, "trn=%x ACK should not assert! wait again !\n", trn);
+ 			msleep(1);
++			/* step3d-patch: bail out after ~5 s instead of looping forever */
++			if (time_after_eq(jiffies, step3d_deadline))
++				break;
+ 		}
+ 	} while(trn);
+ 
++	if (trn) { /* step3d-patch */
++		dev_err(adev->dev,
++			"step3d-patch: mailbox TRN ACK stuck (trn=%x) after ~5 s, aborting with -ETIMEDOUT\n",
++			trn);
++		return -ETIMEDOUT;
++	}
++
+ 	reg = RREG32_NO_KIQ(SOC15_REG_OFFSET(NBIO, 0,
+ 					     mmBIF_BX_PF0_MAILBOX_MSGBUF_TRN_DW0));
+ 	reg = REG_SET_FIELD(reg, BIF_BX_PF0_MAILBOX_MSGBUF_TRN_DW0,
+@@ -158,6 +174,8 @@ static void xgpu_ai_mailbox_trans_msg (struct amdgpu_device *adev,
+ 		dev_err(adev->dev, "Doesn't get ack from pf, continue\n");
+ 
+ 	xgpu_ai_mailbox_set_valid(adev, false);
++
++	return 0;
+ }
+ 
+ static int xgpu_ai_send_access_requests(struct amdgpu_device *adev,
+@@ -165,7 +183,10 @@ static int xgpu_ai_send_access_requests(struct amdgpu_device *adev,
+ {
+ 	int r;
+ 
+-	xgpu_ai_mailbox_trans_msg(adev, req, 0, 0, 0);
++	/* step3d-patch: propagate mailbox timeout up to probe */
++	r = xgpu_ai_mailbox_trans_msg(adev, req, 0, 0, 0);
++	if (r)
++		return r;
+ 
+ 	/* start to check msg if request is idh_req_gpu_init_access */
+ 	if (req == IDH_REQ_GPU_INIT_ACCESS ||
+diff --git a/drivers/gpu/drm/amd/amdgpu/mxgpu_nv.c b/drivers/gpu/drm/amd/amdgpu/mxgpu_nv.c
+index e5282a5d0..122d2631c 100644
+--- a/drivers/gpu/drm/amd/amdgpu/mxgpu_nv.c
++++ b/drivers/gpu/drm/amd/amdgpu/mxgpu_nv.c
+@@ -134,7 +134,8 @@ static int xgpu_nv_poll_msg(struct amdgpu_device *adev, enum idh_event event)
+ 	return -ETIME;
+ }
+ 
+-static void xgpu_nv_mailbox_trans_msg (struct amdgpu_device *adev,
++/* step3d-patch: int return to match struct amdgpu_virt_ops::trans_msg */
++static int xgpu_nv_mailbox_trans_msg (struct amdgpu_device *adev,
+ 	      enum idh_request req, u32 data1, u32 data2, u32 data3)
+ {
+ 	int r;
+@@ -168,6 +169,8 @@ static void xgpu_nv_mailbox_trans_msg (struct amdgpu_device *adev,
+ 		dev_err(adev->dev, "Doesn't get ack from pf, continue\n");
+ 
+ 	xgpu_nv_mailbox_set_valid(adev, false);
++
++	return 0;
+ }
+ 
+ static int xgpu_nv_send_access_requests_with_param(struct amdgpu_device *adev,

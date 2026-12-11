@@ -1,0 +1,77 @@
+name: release
+
+# Manual tag push only: push a v* tag -> cross-build the kernel, package both
+# debs, publish one GitHub release carrying the matched pair.
+# Versions come from git describe, so the checkout MUST have full history +
+# tags (shallow clones would mislabel the artifacts — the verify step catches it).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract release notes (fail fast before the heavy build)
+        run: |
+          set -eu
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v ver="$ver" '
+            index($0, "## [" ver "]") == 1 { in_sec = 1; next }
+            /^## \[/ && in_sec { exit }
+            in_sec { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md" || {
+            echo "error: no CHANGELOG.md section for ${ver} — add it before tagging" >&2
+            exit 1
+          }
+
+      - name: Install cross-build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu libssl-dev libelf-dev flex bison bc xz-utils
+
+      - name: Build + check service deb
+        run: make -C mi50-bar-resize check
+
+      - name: Build kernel + package deb
+        # build.sh: fetch the pinned base, git am the patches, assert config,
+        # cross-compile Image + modules, stage to out/ (heavy; no cache yet)
+        run: |
+          make -C kernel JOBS=$(nproc)
+          make -C kernel check
+
+      - name: Verify artifact versions match the tag
+        run: |
+          set -eu
+          ver="${GITHUB_REF_NAME#v}"
+          kver="$(cat kernel/out/KVER)"
+          ls "mi50-bar-resize/dist/mi50-bar-resize_${ver}_all.deb"
+          ls "kernel/dist/rpi5-amdgpu-kernel_${kver}-${ver}_arm64.deb"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          # cwd leaves the checkout on purpose: gh must be told the repo
+          # explicitly, its git-based detection is fatal outside a repo
+          cd "$RUNNER_TEMP"
+          sha256sum "$GITHUB_WORKSPACE"/mi50-bar-resize/dist/*.deb \
+                    "$GITHUB_WORKSPACE"/kernel/dist/*.deb > sha256sums.txt
+          gh release create "$GITHUB_REF_NAME" \
+            "$GITHUB_WORKSPACE"/mi50-bar-resize/dist/*.deb \
+            "$GITHUB_WORKSPACE"/kernel/dist/*.deb \
+            sha256sums.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"

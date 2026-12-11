@@ -1,0 +1,68 @@
+From 7ab08990073afaac32dd830be6af83995a1e77dc Mon Sep 17 00:00:00 2001
+From: Dave Stevenson <dave.stevenson@raspberrypi.com>
+Date: Tue, 30 Sep 2025 15:02:52 +0100
+Subject: defconfig: Add amdgpu and radeon drivers to 2711/2712 defconfig
+
+Enable the amdgpu/radeon driver family (including SI/CIK support and
+HDA audio for AMD GPUs) in bcm2711/bcm2712 defconfig.
+
+Source: https://github.com/raspberrypi/linux/pull/7113
+commit 12dd074323efeb0c67dc548f3274fd62231d2f47
+
+Signed-off-by: Dave Stevenson <dave.stevenson@raspberrypi.com>
+
+---
+ arch/arm64/configs/bcm2711_defconfig | 7 +++++++
+ arch/arm64/configs/bcm2712_defconfig | 7 +++++++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/arch/arm64/configs/bcm2711_defconfig b/arch/arm64/configs/bcm2711_defconfig
+index 9304346d3..ef8123681 100644
+--- a/arch/arm64/configs/bcm2711_defconfig
++++ b/arch/arm64/configs/bcm2711_defconfig
+@@ -1096,6 +1096,10 @@ CONFIG_DRM_PANIC=y
+ CONFIG_DRM_PANIC_BACKGROUND_COLOR=0xc41949
+ CONFIG_DRM_PANIC_SCREEN="kmsg"
+ CONFIG_DRM_LOAD_EDID_FIRMWARE=y
++CONFIG_DRM_RADEON=m
++CONFIG_DRM_AMDGPU=m
++CONFIG_DRM_AMDGPU_SI=y
++CONFIG_DRM_AMDGPU_CIK=y
+ CONFIG_DRM_UDL=m
+ CONFIG_DRM_PANEL_LVDS=m
+ CONFIG_DRM_PANEL_ILITEK_IL79600A=m
+@@ -1161,6 +1165,9 @@ CONFIG_SND_SERIAL_U16550=m
+ CONFIG_SND_MPU401=m
+ CONFIG_SND_PIMIDI=m
+ CONFIG_SND_PISOUND_MICRO=m
++CONFIG_SND_HDA_INTEL=m
++CONFIG_SND_HDA_GENERIC=m
++CONFIG_SND_HDA_CODEC_HDMI=m
+ CONFIG_SND_USB_AUDIO=m
+ CONFIG_SND_USB_AUDIO_MIDI_V2=y
+ CONFIG_SND_USB_UA101=m
+diff --git a/arch/arm64/configs/bcm2712_defconfig b/arch/arm64/configs/bcm2712_defconfig
+index f429dc869..ff3d4bcee 100644
+--- a/arch/arm64/configs/bcm2712_defconfig
++++ b/arch/arm64/configs/bcm2712_defconfig
+@@ -1097,6 +1097,10 @@ CONFIG_DRM_PANIC=y
+ CONFIG_DRM_PANIC_BACKGROUND_COLOR=0xc41949
+ CONFIG_DRM_PANIC_SCREEN="kmsg"
+ CONFIG_DRM_LOAD_EDID_FIRMWARE=y
++CONFIG_DRM_RADEON=m
++CONFIG_DRM_AMDGPU=m
++CONFIG_DRM_AMDGPU_SI=y
++CONFIG_DRM_AMDGPU_CIK=y
+ CONFIG_DRM_UDL=m
+ CONFIG_DRM_PANEL_LVDS=m
+ CONFIG_DRM_PANEL_ILITEK_IL79600A=m
+@@ -1162,6 +1166,9 @@ CONFIG_SND_SERIAL_U16550=m
+ CONFIG_SND_MPU401=m
+ CONFIG_SND_PIMIDI=m
+ CONFIG_SND_PISOUND_MICRO=m
++CONFIG_SND_HDA_INTEL=m
++CONFIG_SND_HDA_GENERIC=m
++CONFIG_SND_HDA_CODEC_HDMI=m
+ CONFIG_SND_USB_AUDIO=m
+ CONFIG_SND_USB_AUDIO_MIDI_V2=y
+ CONFIG_SND_USB_UA101=m

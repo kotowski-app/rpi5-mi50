@@ -1,0 +1,29 @@
+#!/bin/sh
+# Point config.txt at the installed kernel image; record the previous
+# kernel= value once (first install only) so postrm can revert it.
+# Idempotent, safe across upgrades: the record survives, the line is
+# only ever ensured to our value.
+set -e
+
+CFG=/boot/firmware/config.txt
+STATEDIR=/var/lib/rpi5-amdgpu-kernel
+KFILE=kernel_2712-4k.img
+
+case "$1" in
+    configure)
+        mkdir -p "$STATEDIR"
+        if [ ! -f "$STATEDIR/orig-kernel-line" ] && [ -f "$CFG" ]; then
+            sed -n 's/^kernel=//p' "$CFG" | head -1 > "$STATEDIR/orig-kernel-line"
+        fi
+        if [ -f "$CFG" ]; then
+            if grep -q '^kernel=' "$CFG"; then
+                sed -i "s|^kernel=.*|kernel=$KFILE|" "$CFG"
+            else
+                echo "kernel=$KFILE" >> "$CFG"
+            fi
+        fi
+        echo "rpi5-amdgpu-kernel installed; reboot to boot it"
+        ;;
+esac
+
+exit 0

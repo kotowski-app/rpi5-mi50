@@ -1,0 +1,11 @@
+[Unit]
+Description=MI50 BAR0 resize and amdgpu load
+After=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/mi50-bar-resize.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+Package: rpi5-amdgpu-kernel
+Section: kernel
+Priority: optional
+Architecture: arm64
+Version: @VERSION@
+Maintainer: @MAINTAINER@
+Rules-Requires-Root: no
+Recommends: firmware-amd-graphics
+Description: RPi5 kernel with AMD GPU (amdgpu) support, 4K host pages
+ Full documentation: https://github.com/kotowski-app/rpi5-mi50

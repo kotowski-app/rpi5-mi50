@@ -1,0 +1,43 @@
+#!/bin/sh
+# Revert the config.txt kernel= line when it still points at our image, so
+# the box boots the stock kernel after removal. A kernel= value the user
+# changed in the meantime is left untouched. Revert sources, in order:
+# the value recorded at first install, then the setup guide's
+# config.txt.bak-pre-custom-kernel; if neither has a usable value the line
+# is dropped (boot falls back to the default kernel).
+set -e
+
+CFG=/boot/firmware/config.txt
+STATEDIR=/var/lib/rpi5-amdgpu-kernel
+KFILE=kernel_2712-4k.img
+
+case "$1" in
+    remove|purge)
+        if [ -f "$CFG" ] && grep -q "^kernel=$KFILE" "$CFG"; then
+            orig=""
+            if [ -f "$STATEDIR/orig-kernel-line" ]; then
+                orig=$(cat "$STATEDIR/orig-kernel-line")
+            fi
+            # a record of our own value means the pre-install state was
+            # missed (e.g. the guide's manual boot switch ran first)
+            if [ -z "$orig" ] || [ "$orig" = "$KFILE" ]; then
+                orig=""
+                bak=/boot/firmware/config.txt.bak-pre-custom-kernel
+                if [ -f "$bak" ]; then
+                    v=$(sed -n 's/^kernel=//p' "$bak" | head -1)
+                    if [ -n "$v" ] && [ "$v" != "$KFILE" ]; then
+                        orig="$v"
+                    fi
+                fi
+            fi
+            if [ -n "$orig" ]; then
+                sed -i "s|^kernel=$KFILE.*|kernel=$orig|" "$CFG"
+            else
+                sed -i "\|^kernel=$KFILE.*|d" "$CFG"
+            fi
+        fi
+        rm -rf "$STATEDIR"
+        ;;
+esac
+
+exit 0

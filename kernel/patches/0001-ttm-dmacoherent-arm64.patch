@@ -1,0 +1,51 @@
+From fd5971bbaa577f86bac44963a644b54853c14473 Mon Sep 17 00:00:00 2001
+From: Yang Bo <bo.yang@smail.nju.edu.cn>
+Date: Wed, 28 May 2025 11:18:19 +0800
+Subject: drm/ttm: Use dmacoherent allocations on ARM64
+
+Various PCIe controllers on ARM64 platforms don't support cache
+snooping, which breaks PCIe graphics cards. Return pgprot_dmacoherent
+for ttm_cached mappings, and skip the single-page kmap fast path on
+ARM64 so those mappings get the same protection.
+
+Source: https://github.com/raspberrypi/linux/pull/7113
+commit 15ab3d18d71980f68e04cf7ea7a14e0e1fc0f539
+
+Signed-off-by: Yang Bo <bo.yang@smail.nju.edu.cn>
+Signed-off-by: Dave Stevenson <dave.stevenson@raspberrypi.com>
+
+---
+ drivers/gpu/drm/ttm/ttm_bo_util.c | 3 ++-
+ drivers/gpu/drm/ttm/ttm_module.c  | 4 ++++
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/ttm/ttm_bo_util.c b/drivers/gpu/drm/ttm/ttm_bo_util.c
+index 7c1edf8c5..4726878e6 100644
+--- a/drivers/gpu/drm/ttm/ttm_bo_util.c
++++ b/drivers/gpu/drm/ttm/ttm_bo_util.c
+@@ -363,7 +363,8 @@ static int ttm_bo_kmap_ttm(struct ttm_buffer_object *bo,
+ 	if (!ttm->pages)
+ 		return -EINVAL;
+ 
+-	if (num_pages == 1 && ttm->caching == ttm_cached &&
++	if (!IS_ENABLED(CONFIG_ARM64) &&
++	    num_pages == 1 && ttm->caching == ttm_cached &&
+ 	    !(man->use_tt && (ttm->page_flags & TTM_TT_FLAG_DECRYPTED))) {
+ 		/*
+ 		 * We're mapping a single page, and the desired
+diff --git a/drivers/gpu/drm/ttm/ttm_module.c b/drivers/gpu/drm/ttm/ttm_module.c
+index b3fffe7b5..6966495bd 100644
+--- a/drivers/gpu/drm/ttm/ttm_module.c
++++ b/drivers/gpu/drm/ttm/ttm_module.c
+@@ -63,7 +63,11 @@ pgprot_t ttm_prot_from_caching(enum ttm_caching caching, pgprot_t tmp)
+ {
+ 	/* Cached mappings need no adjustment */
+ 	if (caching == ttm_cached)
++#ifdef CONFIG_ARM64
++		return pgprot_dmacoherent(tmp);
++#else
+ 		return tmp;
++#endif
+ 
+ #if defined(__i386__) || defined(__x86_64__)
+ 	if (caching == ttm_write_combined)

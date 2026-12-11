@@ -1,0 +1,2 @@
+/etc/modprobe.d/99-blacklist-amdgpu.conf
+/etc/modprobe.d/amdgpu.conf

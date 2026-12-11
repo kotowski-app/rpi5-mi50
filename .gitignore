@@ -1,0 +1,14 @@
+# Large local artifacts
+tmp/
+
+# kernel build tree, staged artifacts + deb output
+kernel/build/
+kernel/out/
+kernel/dist/
+
+# mi50-bar-resize deb build tree + output
+mi50-bar-resize/build/
+mi50-bar-resize/dist/
+
+# Local notes
+notes.txt

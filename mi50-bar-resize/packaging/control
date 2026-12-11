@@ -1,0 +1,11 @@
+Package: mi50-bar-resize
+Section: utils
+Priority: optional
+Version: @VERSION@
+Architecture: all
+Maintainer: @MAINTAINER@
+Rules-Requires-Root: no
+Description: Resize MI50 BAR0 to 8GiB and load amdgpu at boot
+ The MI50 enumerates with a 256MiB BAR0 on this platform; the model
+ server requires the 8GiB resizable BAR. This oneshot service resizes
+ BAR0 through sysfs, probes amdgpu, and waits for the DRM card.
