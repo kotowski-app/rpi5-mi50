@@ -134,7 +134,7 @@ curl -s http://localhost:8089/v1/chat/completions -H "Content-Type: application/
 The first request waits for the model to load.
 
 > [!NOTE]
-> RustingStrata sees 24 GiB of the card's 32 GiB VRAM. Mesa/RADV exposes the 8 GiB BAR window (the resized BAR0) as a second device-local heap, and RustingStrata counts only the first one. The model fits in 24 GiB, so this costs headroom, not speed; using the full 32 GiB needs an upstream fix.
+> RustingStrata sees 24 GiB of the 32 GiB card due to [this bug](https://github.com/RustingStudio/RustingStrata/issues/419). The bug is reported and a fix is proposed upstream; when it lands, larger models will fit in VRAM.
 
 RustingStrata only accepts `localhost`/`127.0.0.1` Host headers by default (DNS-rebinding guard) — requests from other machines get `403 bad Host header`. To use it over the LAN, whitelist the name or IP clients use to reach the server:
 
