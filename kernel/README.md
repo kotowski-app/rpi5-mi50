@@ -24,6 +24,6 @@ It was tested only with an MI50 32 GB (gfx906), flashed with the Radeon Pro V420
 make -C kernel
 ```
 
-The artifacts land in kernel/out/
+The artifacts land in `kernel/out/`.
 
 The amdgpu firmware blobs come from the `firmware-amd-graphics` package, not this tree.
